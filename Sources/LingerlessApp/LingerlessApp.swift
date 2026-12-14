@@ -60,7 +60,7 @@ final class Model: ObservableObject {
                 let back = results.filter { if case .relaunched = $0.1 { return true }; return false }
                 var text = "Quit \(done) of \(results.count)."
                 if !back.isEmpty { text += " \(back.map { $0.0.displayName }.joined(separator: ", ")) came back by itself." }
-                if results.contains(where: { $0.1 == .stillRunning }) { text += " Some are still running: use Force Quit." }
+                if results.contains(where: { $0.1 == .stillRunning }) { text += " Some haven't quit yet. They may be asking you to save something: check them before you force quit." }
                 self.banner = text
                 self.selected.subtract(results.filter { $0.1 == .quit }.map { $0.0.snapshot.pid })
                 self.busy = false
@@ -69,8 +69,12 @@ final class Model: ObservableObject {
         }
     }
 
+    var quitAllTargets: [AppEntry] { BatchSelector.targets(from: entries, categories: [.menuBar], keepList: keep) }
+    @Published var confirmQuitAll = false
+    @Published var confirmForce: AppEntry?
+
     func quitAllBackground() {
-        quit(BatchSelector.targets(from: entries, categories: [.menuBar], keepList: keep), force: false)
+        quit(quitAllTargets, force: false)
     }
 
     func disableRelaunch(_ e: AppEntry) {
@@ -123,7 +127,9 @@ struct Row: View {
                         Image(systemName: "pin.fill").foregroundStyle(.secondary).help("On your keep list")
                     }
                 }
-                if let why = entry.protectionReason {
+                if let skip = BatchSelector.skipReason(entry.snapshot), !entry.isProtected, model.messages[pid] == nil {
+                    Text(skip).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                } else if let why = entry.protectionReason {
                     Text(why).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 } else if let msg = model.messages[pid] {
                     Text(msg).font(.caption).foregroundStyle(.orange).lineLimit(1)
@@ -133,7 +139,7 @@ struct Row: View {
             if entry.isProtected {
                 Image(systemName: "lock.fill").foregroundStyle(.secondary)
             } else if model.stuck.contains(pid) {
-                Button("Force Quit") { model.quit([entry], force: true) }
+                Button("Force Quit") { model.confirmForce = entry }
                     .buttonStyle(.borderedProminent).tint(.red).controlSize(.small)
             } else {
                 Button("Quit") { model.quit([entry], force: false) }
@@ -143,7 +149,7 @@ struct Row: View {
         .contextMenu {
             Button(model.isKept(entry) ? "Remove from keep list" : "Add to keep list") { model.toggleKeep(entry) }
             if !entry.isProtected {
-                Button("Force Quit") { model.quit([entry], force: true) }
+                Button("Force Quit") { model.confirmForce = entry }
                 Button("Stop it relaunching…") { model.disableRelaunch(entry) }
             }
             if let path = entry.snapshot.bundlePath {
@@ -249,8 +255,8 @@ struct Panel: View {
                 }
                 .disabled(model.selected.isEmpty || model.busy)
                 Spacer()
-                Button("Quit all menu-bar apps") { model.quitAllBackground() }
-                    .disabled(model.busy)
+                Button("Quit all menu-bar apps") { model.confirmQuitAll = true }
+                    .disabled(model.busy || model.quitAllTargets.isEmpty)
                     .help("Everything in Menu-bar apps except protected apps and your keep list")
             }
             HStack {
@@ -266,6 +272,23 @@ struct Panel: View {
         .padding(12)
         .frame(width: 420)
         .onAppear { model.refresh() }
+        .alert("Quit \(model.quitAllTargets.count) menu-bar apps?", isPresented: $model.confirmQuitAll) {
+            Button("Quit All") { model.quitAllBackground() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(model.quitAllTargets.map(\.displayName).joined(separator: ", ")
+                 + "\n\nEach app is asked to quit normally. Protected apps, updaters and your keep list are left alone.")
+        }
+        .alert("Force quit \(model.confirmForce?.displayName ?? "")?",
+               isPresented: Binding(get: { model.confirmForce != nil }, set: { if !$0 { model.confirmForce = nil } })) {
+            Button("Force Quit", role: .destructive) {
+                if let e = model.confirmForce { model.quit([e], force: true) }
+                model.confirmForce = nil
+            }
+            Button("Cancel", role: .cancel) { model.confirmForce = nil }
+        } message: {
+            Text("Force quitting stops the app at once. Anything it hasn't saved will be lost. If it's showing a save dialog, answer that instead.")
+        }
     }
 }
 

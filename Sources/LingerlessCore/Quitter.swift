@@ -16,7 +16,7 @@ public enum QuitOutcome: Equatable, Sendable {
         switch self {
         case .quit: return "quit"
         case .relaunched(let pid): return "came back by itself (new pid \(pid))"
-        case .stillRunning: return "still running; try force quit"
+        case .stillRunning: return "hasn't quit yet: it may be asking you to save, or still closing. Check it before you force quit"
         case .refused(let why): return "not quit: \(why)"
         case .failed(let why): return "failed: \(why)"
         }
@@ -43,8 +43,12 @@ public enum Quitter {
         let asked = force ? app.forceTerminate() : app.terminate()
         if !asked {
             if !isAlive(pid) { return .quit }
-            // Some background-only apps ignore the Quit event; a plain SIGTERM is still graceful.
-            if !force, kill(pid, SIGTERM) != 0 { return .failed("macOS refused the quit request") }
+            // Background-only apps without a UI can't take the Quit event; SIGTERM is their normal
+            // shutdown signal. Apps with a Dock icon never get it: they could lose unsaved work.
+            if !force {
+                if entry.snapshot.policy == .regular { return .failed("the app did not accept the Quit request") }
+                if kill(pid, SIGTERM) != 0 { return .failed("macOS refused the quit request") }
+            }
             if force, kill(pid, SIGKILL) != 0 { return .failed("macOS refused the force-quit request") }
         }
         let deadline = Date().addingTimeInterval(timeout)

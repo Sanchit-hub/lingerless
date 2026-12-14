@@ -115,6 +115,8 @@ case "quit-background":
     if targets.isEmpty { print("Nothing to quit."); break }
     print("Will quit:")
     targets.forEach { print("  \($0.snapshot.pid)  \($0.displayName)") }
+    let skipped = Inspector.scan().filter { cats.contains($0.category) && !$0.isProtected && BatchSelector.skipReason($0.snapshot) != nil }
+    if !skipped.isEmpty { print("Skipping updaters: " + skipped.map(\.displayName).joined(separator: ", ")) }
     if dry { break }
     if !yes {
         print("Continue? [y/N] ", terminator: "")

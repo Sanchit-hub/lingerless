@@ -268,3 +268,25 @@ let bgOnly = ProcessSnapshot(pid: 4000, name: "SyncAgent", bundleID: "com.exampl
         #expect(policy.entries(from: [app])[0].isProtected)
     }
 }
+
+@Suite struct SafetyTests {
+    let policy = ProtectionPolicy(ownPID: 1, ownBundleID: nil)
+
+    @Test func quitAllSkipsUpdatersButTheyStayQuittableAlone() {
+        let sparkle = ProcessSnapshot(pid: 20, name: "Updater", bundleID: "org.sparkle-project.Sparkle.Updater",
+                                      bundlePath: "/Users/me/Library/Caches/ai.sarvam.Kivi/org.sparkle-project.Sparkle/Launcher/x/Updater.app",
+                                      policy: .accessory)
+        let ms = ProcessSnapshot(pid: 21, name: "Microsoft AutoUpdate", bundleID: "com.microsoft.autoupdate2",
+                                 bundlePath: "/Library/Application Support/Microsoft/MAU2.0/Microsoft AutoUpdate.app", policy: .accessory)
+        let entries = policy.entries(from: [sparkle, ms, warp])
+        #expect(Set(BatchSelector.targets(from: entries, keepList: []).map(\.snapshot.pid)) == [1507])
+        #expect(!entries[0].isProtected)
+        #expect(BatchSelector.skipReason(sparkle) != nil)
+        #expect(BatchSelector.skipReason(warp) == nil)
+    }
+
+    @Test func stillRunningMessageNeverPushesForceQuit() {
+        #expect(QuitOutcome.stillRunning.summary.contains("save"))
+        #expect(!QuitOutcome.stillRunning.summary.lowercased().hasPrefix("try force"))
+    }
+}

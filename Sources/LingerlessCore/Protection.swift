@@ -127,8 +127,20 @@ public enum BatchSelector {
         let keep = Set(keepList.map { $0.lowercased() })
         return entries.filter { e in
             guard categories.contains(e.category) else { return false }
-            guard !e.isProtected else { return false }
+            guard !e.isProtected, skipReason(e.snapshot) == nil else { return false }
             return !KeepList.matches(e.snapshot, keep: keep)
         }
+    }
+
+    /// Apps "quit all" leaves alone even though you may quit them one by one.
+    /// Updaters are skipped: stopping one in the middle of installing can leave an app half-updated.
+    public static func skipReason(_ s: ProcessSnapshot) -> String? {
+        let id = (s.bundleID ?? "").lowercased()
+        let name = s.name.lowercased()
+        if id.contains("sparkle") || id.contains("update") || id.contains("keystone")
+            || name.contains("updater") || name.contains("autoupdate") {
+            return "Updater: skipped by Quit all so an update isn't cut off"
+        }
+        return nil
     }
 }

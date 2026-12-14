@@ -40,16 +40,26 @@ QuitAll is the closest match. If you already pay for Setapp, it covers most of t
 
 **Download:** grab `Lingerless-<version>.zip` from [Releases](https://github.com/Sanchit-hub/lingerless/releases), unzip it, and drag **Lingerless.app** into **Applications**. It runs on macOS 14 or later, on both Apple silicon and Intel.
 
-**First launch:** Lingerless is open source and not notarized by Apple yet, so macOS will say it "can't verify" the app. To open it once:
+**First launch: the "malware" warning.** macOS will say *"Apple could not verify 'Lingerless' is free of malware that may harm your Mac."* This does **not** mean anything was found. macOS shows it for every app that isn't notarized through Apple's paid Developer Program, and Lingerless isn't notarized yet. You can check what it does yourself:
 
-1. Double-click Lingerless.app and close the warning.
+- **Network:** it makes no network connections.
+- **Permissions:** it asks for none (no Accessibility, Screen Recording or Full Disk Access).
+- **Source:** all of it is in this repo, and the release zip is built by [GitHub Actions](.github/workflows/release.yml) from this source.
+
+To open it once:
+
+1. Double-click Lingerless.app and click **Done** (not *Move to Bin*).
 2. Open **System Settings › Privacy & Security**, scroll down, and click **Open Anyway** next to Lingerless.
 
-If you'd rather use Terminal, run this once after moving the app:
+Or, in Terminal, after moving the app to Applications:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Lingerless.app
 ```
+
+If the `lingerless` command in Terminal gets killed right away (exit code 137), run that same `xattr` line. macOS blocks un-notarized command-line tools from the internet until you do.
+
+Prefer no warning at all? [Build from source](#build-from-source) instead. Apps you build yourself are never quarantined.
 
 After that, a moon icon appears in the menu bar. The ⚙︎ menu has:
 
@@ -110,7 +120,7 @@ That last line matters. Quitting the WARP menu-bar app does **not** stop the WAR
 - A row that didn't quit in time gets a red **Force Quit** button.
 - An orange ↻ means launchd will restart the app after you quit it.
 - Right-click a row for **Add to keep list**, **Force Quit**, **Stop it relaunching…**, **Show in Finder**, or **Copy bundle id**.
-- **Quit all menu-bar apps** quits everything in *Menu-bar apps* except protected apps and your keep list. The keep list is shared with the CLI and stored in `~/Library/Application Support/Lingerless/keep-list.json`.
+- **Quit all menu-bar apps** first shows the list it will quit and asks you to confirm. It skips protected apps, updaters and your keep list. The keep list is shared with the CLI and stored in `~/Library/Application Support/Lingerless/keep-list.json`.
 
 ## Honest limits
 
@@ -120,15 +130,17 @@ That last line matters. Quitting the WARP menu-bar app does **not** stop the WAR
 - **Login items are only partly visible.** Lingerless reads LaunchAgent/LaunchDaemon plists, agents embedded in app bundles, and `launchctl list`. It cannot read the full Background Task Management database (`sfltool dumpbtm` needs root). Apps launched at login by the system (labelled `application.*` in launchd) are not counted as "relaunching". For those, "Stop it relaunching…" opens *System Settings › General › Login Items & Extensions*.
 - **The relaunch check is a short watch.** It looks for about 2–3 seconds after a quit. An app restarted later by its own watchdog will not be caught.
 - **The protected list is a fixed list.** It covers the common security vendors, not all of them. If your company's agent isn't on it, add it to your keep list. Better still, open an issue.
-- **Graceful quit can be ignored.** Some background-only apps ignore the Quit Apple Event. Lingerless then sends `SIGTERM`, and if the app still runs after the timeout it asks you before force quitting.
+- **Graceful quit can be ignored, and Lingerless never forces on its own.** If an app doesn't quit within a few seconds (it may be showing a save dialog, or still closing), Lingerless says so and waits for you. Force Quit always needs an extra click and a confirmation, or `--force` in the CLI. Background-only apps that can't take the Quit request get `SIGTERM`, their normal shutdown signal. Apps with a Dock icon never do.
+- **"Quit all" asks first and skips updaters.** It lists what it will quit before doing anything. Sparkle, Google and Microsoft updaters are left alone so an update isn't cut off midway; you can still quit them one by one.
 - **Not notarized (yet).** Release builds are signed ad hoc, so macOS asks you to approve the first launch (see Install). Notarizing needs a paid Apple Developer ID.
 - Tested on macOS 27 (Apple silicon) only.
 
 ## How it was checked
 
-- `swift test` runs 32 tests covering classification (menu-bar vs helper vs system vs visible, nested helpers, app extensions), the protected list (core processes, security vendors, case-insensitive matching, helpers of running apps vs orphaned helpers, self), batch selection with the keep list, keep-list storage, readable names for look-alike helpers (two Sparkle "Updater" apps), launchd plist parsing, `launchctl list` parsing, and relaunch-disable plans.
+- `swift test` runs 34 tests covering classification (menu-bar vs helper vs system vs visible, nested helpers, app extensions), the protected list (core processes, security vendors, case-insensitive matching, helpers of running apps vs orphaned helpers, self), batch selection with the keep list, keep-list storage, readable names for look-alike helpers (two Sparkle "Updater" apps), launchd plist parsing, `launchctl list` parsing, and relaunch-disable plans.
 - On a real Mac with Cloudflare WARP running:
   - `./Scripts/make-fixtures.sh` builds two throwaway `LSUIElement` apps. **FakeTray** showed up under *Menu-bar apps* next to WARP, and both `lingerless quit FakeTray` and the app's *Quit selected* button quit it gracefully.
+  - **FakeStubborn** refuses to quit, like an app with an unsaved document. Lingerless reported "hasn't quit yet" and left it running; it only went away with `--force`. **FakeSlow** takes 8 seconds to quit. Lingerless didn't force it either, and it finished closing on its own.
   - **FakeSticky**, run from a temporary `KeepAlive` LaunchAgent, was marked ↻. `lingerless quit` reported "came back by itself (new pid …)". After `lingerless disable-relaunch FakeSticky --apply` it stayed gone. The temporary agent was then removed.
 
 ## Contributing

@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=build/fixtures
 mkdir -p "$OUT"
-for NAME in FakeTray FakeSticky; do
+for NAME in FakeTray FakeSticky FakeStubborn FakeSlow; do
   APP="$OUT/$NAME.app"
   rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS"
   swiftc -O Scripts/fixtures/FakeTray.swift -o "$APP/Contents/MacOS/$NAME"
