@@ -38,6 +38,23 @@ QuitAll is the closest match. If you already pay for Setapp, it covers most of t
 
 ## Install
 
+### Homebrew (recommended, no warnings)
+
+```bash
+brew install sanchit-hub/tap/lingerless
+open $(brew --prefix)/opt/lingerless/Lingerless.app
+```
+
+Homebrew builds Lingerless from source on your Mac in about 15 seconds. It needs Xcode 16 or later. Because the app is built on your own Mac, macOS never shows the "could not verify" warning. The `lingerless` command goes on your PATH too.
+
+To find the app in Launchpad and Spotlight:
+
+```bash
+mkdir -p ~/Applications && ln -sf $(brew --prefix)/opt/lingerless/Lingerless.app ~/Applications/Lingerless.app
+```
+
+### Download the app
+
 **Download:** grab `Lingerless-<version>.zip` from [Releases](https://github.com/Sanchit-hub/lingerless/releases), unzip it, and drag **Lingerless.app** into **Applications**. It runs on macOS 14 or later, on both Apple silicon and Intel.
 
 **First launch: the "malware" warning.** macOS will say *"Apple could not verify 'Lingerless' is free of malware that may harm your Mac."* This does **not** mean anything was found. macOS shows it for every app that isn't notarized through Apple's paid Developer Program, and Lingerless isn't notarized yet. You can check what it does yourself:
@@ -59,7 +76,7 @@ xattr -dr com.apple.quarantine /Applications/Lingerless.app
 
 If the `lingerless` command in Terminal gets killed right away (exit code 137), run that same `xattr` line. macOS blocks un-notarized command-line tools from the internet until you do.
 
-Prefer no warning at all? [Build from source](#build-from-source) instead. Apps you build yourself are never quarantined.
+Prefer no warning at all? Use [Homebrew](#homebrew-recommended-no-warnings) or [build from source](#build-from-source). Apps built on your own Mac are never quarantined.
 
 After that, a moon icon appears in the menu bar. The ⚙︎ menu has:
 
