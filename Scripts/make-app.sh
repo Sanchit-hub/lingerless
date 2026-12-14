@@ -3,10 +3,13 @@
 #   ./Scripts/make-app.sh            universal release build
 #   ARCH=native ./Scripts/make-app.sh   faster, this Mac's architecture only
 # Set SIGN_ID="Developer ID Application: ..." to sign for distribution; default is ad-hoc.
+# SWIFT_BUILD_FLAGS is passed to every `swift build` (Homebrew uses --disable-sandbox).
+# NO_ZIP=1 skips the zip.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERSION="$(cat VERSION)"
 if [[ "${ARCH:-universal}" == "native" ]]; then ARCH_FLAGS=(); else ARCH_FLAGS=(--arch arm64 --arch x86_64); fi
+ARCH_FLAGS+=(${=SWIFT_BUILD_FLAGS:-})
 swift build -c release "${ARCH_FLAGS[@]}" --product LingerlessApp
 swift build -c release "${ARCH_FLAGS[@]}" --product lingerless
 BIN="$(swift build -c release "${ARCH_FLAGS[@]}" --show-bin-path)"
@@ -43,9 +46,10 @@ else
   codesign --force --options runtime --timestamp --sign "$SIGN_ID" "$APP"
 fi
 codesign --verify --deep --strict "$APP"
+echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/Lingerless"))"
+[[ -n "${NO_ZIP:-}" ]] && exit 0
 ZIP="build/Lingerless-$VERSION.zip"
 rm -f "$ZIP"
 ditto -c -k --keepParent "$APP" "$ZIP"
-echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/Lingerless"))"
 echo "Zipped $ZIP"
 shasum -a 256 "$ZIP"
